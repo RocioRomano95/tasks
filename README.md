@@ -19,3 +19,6 @@ https://laravel.com/docs/12.x/deployment
 3. `composer install`
 4. `npm install && npm run build`
 5. Copiar `.env.example` en `.env`
+6. `php artisan key:generate`
+7. `touch database/database.sqlite`
+8. `php artisan migrate:fresh --seed`
