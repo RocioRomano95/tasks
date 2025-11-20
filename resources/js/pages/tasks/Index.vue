@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup>
 import { defineProps, ref } from 'vue';
 import { useForm, Head } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -6,15 +6,17 @@ import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/componen
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 
-const breadcrumbs: BreadcrumbItem[] = [
+const breadcrumbs = [
     {
         title: 'Tasks',
         href: '/tasks',
     }
 ];
 
-const { tasks } = defineProps({
-    tasks: Array
+const { tasks, filters, user } = defineProps({
+    tasks: Array,
+    filters: Object,
+    user: Object
 });
 
 const form = useForm({
@@ -44,7 +46,7 @@ const addTask = () => {
     });
 };
 
-const deleteTask = (task: any) => {
+const deleteTask = (task) => {
     useForm({}).delete(`/tasks/${task.id}`, {
         onSuccess: () => {
         }
@@ -97,11 +99,34 @@ const getStatusVariant = (status) => {
 
 const formatDate = (dateString) => {
   if (!dateString) return ''
-  return new Date(dateString).toLocaleDateString('es-AR', {
+  
+  // Asegurar formato ISO para evitar problemas de timezone
+  const date = new Date(dateString + 'T00:00:00')
+  
+  return date.toLocaleDateString('es-AR', {
     year: 'numeric',
     month: 'long',
-    day: 'numeric'
+    day: 'numeric',
+    timeZone: 'UTC' // Forzar timezone UTC para consistencia
   })
+}
+
+const filterByStatus = (status) => {
+  const url = new URL(window.location.href)
+  url.searchParams.set('status', status)
+  window.location.href = url.toString()
+}
+
+const canEditTask = (task) => {
+  if (!filters) return false
+  return (filters.userPermissions?.canEditAll || 
+          (filters.userPermissions?.canEditOwn && task.user_id === user.id))
+}
+
+const canDeleteTask = (task) => {
+  if (!filters) return false
+  return (filters.userPermissions?.canDeleteAll || 
+          (filters.userPermissions?.canDeleteOwn && task.user_id === user.id))
 }
 </script>
 
@@ -109,8 +134,44 @@ const formatDate = (dateString) => {
     <Head title="Tasks" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mb-6">
-            <Button @click="openCreateModal" class="w-full md:w-auto">
+        <!-- Filtros -->
+        <div class="mb-6 flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
+            <div class="flex flex-wrap gap-2">
+                <Button 
+                    @click="filterByStatus('all')" 
+                    :variant="filters?.status === 'all' ? 'default' : 'outline'"
+                    size="sm"
+                >
+                    Todas
+                </Button>
+                <Button 
+                    @click="filterByStatus('pending')" 
+                    :variant="filters?.status === 'pending' ? 'default' : 'outline'"
+                    size="sm"
+                >
+                    Pendientes
+                </Button>
+                <Button 
+                    @click="filterByStatus('in-progress')" 
+                    :variant="filters?.status === 'in-progress' ? 'default' : 'outline'"
+                    size="sm"
+                >
+                    En Progreso
+                </Button>
+                <Button 
+                    @click="filterByStatus('completed')" 
+                    :variant="filters?.status === 'completed' ? 'default' : 'outline'"
+                    size="sm"
+                >
+                    Completadas
+                </Button>
+            </div>
+            
+            <Button 
+                v-if="filters?.userPermissions?.canCreate" 
+                @click="openCreateModal" 
+                class="w-full md:w-auto"
+            >
                 + Nueva Tarea
             </Button>
         </div>
@@ -133,10 +194,15 @@ const formatDate = (dateString) => {
                     <div v-if="task.due_date" class="text-sm text-gray-500">
                         <strong>Vencimiento:</strong> {{ formatDate(task.due_date) }}
                     </div>
+                    
+                    <div v-if="task.user" class="text-sm text-gray-500">
+                        <strong>Creado por:</strong> {{ task.user.name }}
+                    </div>
                 </CardContent>
                 
-                <CardFooter class="flex gap-2 pt-3">
+                <CardFooter class="flex gap-2 pt-3" v-if="canEditTask(task) || canDeleteTask(task)">
                     <Button 
+                        v-if="canEditTask(task)"
                         variant="outline" 
                         size="sm"
                         @click="editTask(task)"
@@ -146,6 +212,7 @@ const formatDate = (dateString) => {
                     </Button>
                     
                     <Button 
+                        v-if="canDeleteTask(task)"
                         variant="destructive" 
                         size="sm"
                         @click="confirmDelete(task)"
